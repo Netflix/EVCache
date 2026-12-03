@@ -179,7 +179,7 @@ public class EVCacheLatchImpl implements EVCacheLatch, Runnable {
                 return 1;
             case QUORUM:
                 if (count <= 2) return 1;
-                else return (futures.size() / 2) + 1;
+                else return (count / 2) + 1;
             case ALL_MINUS_1:
                 if (count <= 2) return 1;
                 else return count - 1;

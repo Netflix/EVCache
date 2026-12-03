@@ -89,7 +89,13 @@ public class EVCacheClientUtil {
     }
 
     private EVCacheLatch fixup(EVCacheClient sourceClient, EVCacheClient[] destClients, EVCacheKey evcKey, int timeToLive, Policy policy) {
-        final EVCacheLatchImpl latch = new EVCacheLatchImpl(policy, destClients.length, _appName);
+        // Count only the copies that serve reads: a write-only copy never adds its future to a latch (EVCacheMemcachedClient),
+        // so counting it would leave the latch waiting for a reply that cannot reach it.
+        int readCopies = 0;
+        for (EVCacheClient destClient : destClients) {
+            if (!destClient.isInWriteOnly()) readCopies++;
+        }
+        final EVCacheLatchImpl latch = new EVCacheLatchImpl(policy, readCopies, _appName);
         try {
             final CachedData readData = sourceClient.get(evcKey.getDerivedKey(sourceClient.isDuetClient(), sourceClient.getHashingAlgorithm(), sourceClient.shouldEncodeHashKey(), sourceClient.getMaxDigestBytes(), sourceClient.getMaxHashLength(), sourceClient.getBaseEncoder()), ct, false, false);
 
