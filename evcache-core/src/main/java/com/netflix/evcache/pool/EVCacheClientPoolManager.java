@@ -77,6 +77,7 @@ public class EVCacheClientPoolManager {
     private final List<EVCacheEventListener> evcacheEventListenerList;
     private final IConnectionBuilder connectionFactoryProvider;
     private final EVCacheNodeList evcacheNodeList;
+    private volatile EVCacheKeyRouterProvider keyRouterProvider;
     private final EVCacheConfig evcConfig;
 
     @Inject
@@ -111,6 +112,20 @@ public class EVCacheClientPoolManager {
         syncExecutor.prestartAllCoreThreads();
 
         initAtStartup();
+    }
+
+    /**
+     * Registers a provider of {@link EVCacheKeyRouter}s, replacing ketama placement for the server
+     * groups it returns a router for. Must be set before clients are created (before
+     * {@code initEVCache}), or followed by a pool refresh.
+     */
+    public void setKeyRouterProvider(EVCacheKeyRouterProvider provider) {
+        this.keyRouterProvider = provider;
+    }
+
+    /** @return the registered router provider, or null for default ketama placement */
+    public EVCacheKeyRouterProvider getKeyRouterProvider() {
+        return keyRouterProvider;
     }
 
     public IConnectionBuilder getConnectionFactoryProvider() {

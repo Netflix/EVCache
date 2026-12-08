@@ -31,7 +31,9 @@ public class DIAsciiConnectionFactory extends BaseAsciiConnectionFactory {
     @Override
     public NodeLocator createLocator(List<MemcachedNode> list) {
         this.locator = new EVCacheNodeLocator(client, list,  DefaultHashAlgorithm.KETAMA_HASH, new DIEVCacheKetamaNodeLocatorConfiguration(client, eurekaClient));
-        return locator;
+        // A registered EVCacheKeyRouterProvider replaces ketama placement; the ketama locator stays
+        // available through getEVCacheNodeLocator() for existing callers.
+        return com.netflix.evcache.pool.EVCacheRoutedNodeLocator.forClient(client, list, locator);
     }
 
 }

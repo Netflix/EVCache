@@ -14,16 +14,20 @@ import java.util.concurrent.CountDownLatch;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.netflix.evcache.pool.EVCacheRoutedNodeLocator;
+
 import net.spy.memcached.ops.Operation;
 
 public class EVCacheConnection extends MemcachedConnection {
     private static final Logger log = LoggerFactory.getLogger(EVCacheConnection.class);
     private final net.spy.memcached.compat.log.Logger spyLogger;
+    private final OperationFactory opFactory;
 
     public EVCacheConnection(String name, int bufSize, ConnectionFactory f,
             List<InetSocketAddress> a, Collection<ConnectionObserver> obs,
             FailureMode fm, OperationFactory opfactory) throws IOException {
         super(bufSize, f, a, obs, fm, opfactory);
+        this.opFactory = opfactory;
         setName(name);
         spyLogger = super.getLogger();
     }
@@ -122,7 +126,27 @@ public class EVCacheConnection extends MemcachedConnection {
     public void enqueueOperation(final String key, final Operation o) {
         checkState();
         addOperation(key, o);
-      }
+        fanOutWrite(key, o);
+    }
+
+    /**
+     * When an {@link com.netflix.evcache.pool.EVCacheKeyRouter} names extra write nodes for
+     * {@code key} (data moving between nodes), send each of them a copy of the write. The copies
+     * carry the exact key, flags and bytes of the original and a no-op callback, so latches and
+     * futures still count only the primary. See {@link EVCacheWriteFanout} for the per-operation policy.
+     */
+    private void fanOutWrite(final String key, final Operation o) {
+        final NodeLocator locator = getLocator();
+        if (!(locator instanceof EVCacheRoutedNodeLocator)) return;
+        if (!EVCacheWriteFanout.isWrite(o)) return;
+        final List<MemcachedNode> extra = ((EVCacheRoutedNodeLocator) locator).getRouter().extraWriteNodes(key);
+        if (extra == null || extra.isEmpty()) return;
+        for (MemcachedNode node : extra) {
+            if (!node.isActive()) continue;
+            final Operation copy = EVCacheWriteFanout.copyFor(key, o, opFactory);
+            if (copy != null) addOperation(node, copy);
+        }
+    }
     
 
     @Override
