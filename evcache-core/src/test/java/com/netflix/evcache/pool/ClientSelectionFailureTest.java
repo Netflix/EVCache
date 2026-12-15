@@ -59,6 +59,7 @@ public class ClientSelectionFailureTest {
         when(executor.getQueue()).thenReturn(new LinkedBlockingQueue<Runnable>());
         EVCacheClientPool pool = new EVCacheClientPool(app, ignored -> Collections.emptyMap(), executor, manager, false);
         when(manager.getEVCacheClientPool(app)).thenReturn(pool);
+        when(manager.getExistingEVCacheClientPool(app)).thenReturn(pool);
         pools.add(pool);
         return pool;
     }
@@ -184,6 +185,29 @@ public class ClientSelectionFailureTest {
         assertEquals(primary.getClientSelectionFailureReason(true), "noAccessibleAsg");
         clients(clone, true, mock(EVCacheClient.class));
         assertEquals(primary.getClientSelectionFailureReason(true), "nullClient");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void diagnosticLookupDoesNotInitializeMissingClone() throws Exception {
+        EVCacheClientPool primary = pool(0);
+        Property<Set<String>> cloneWrites = mock(Property.class);
+        when(cloneWrites.get()).thenReturn(Collections.singleton("MISSING_CLONE"));
+        field(primary, "cloneWrite", cloneWrites);
+        assertEquals(primary.getClientSelectionFailureReason(true), "nullClient");
+        verify(manager).getExistingEVCacheClientPool("MISSING_CLONE");
+        verify(manager, never()).getEVCacheClientPool("MISSING_CLONE");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void eligibleLocalAsgSkipsAlternateDiagnostics() throws Exception {
+        EVCacheClientPool primary = pool(1);
+        clients(primary, true, mock(EVCacheClient.class));
+        Property<Set<String>> cloneWrites = mock(Property.class);
+        field(primary, "cloneWrite", cloneWrites);
+        assertEquals(primary.getClientSelectionFailureReason(true), "nullClient");
+        verify(cloneWrites, never()).get();
     }
 
     @Test

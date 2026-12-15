@@ -223,7 +223,7 @@ public class EVCacheClientPool implements Runnable, EVCacheClientPoolMBean {
     }
 
     private enum ClientAvailability {
-        POOL_DISABLED, NO_ACCESSIBLE_ASG, CLIENTS_PRESENT;
+        POOL_DISABLED, NO_ACCESSIBLE_ASG, NULL_CLIENT;
 
         ClientAvailability merge(ClientAvailability other) {
             return ordinal() >= other.ordinal() ? this : other;
@@ -265,17 +265,22 @@ public class EVCacheClientPool implements Runnable, EVCacheClientPoolMBean {
         if (!instances.isEmpty()) {
             // Preserve nullClient for selection errors/stale iterators, rather than
             // claiming there were no eligible ASGs. Also handles clients draining at size 0.
-            availability = ClientAvailability.CLIENTS_PRESENT;
+            return ClientAvailability.NULL_CLIENT;
         }
         if (includeAlternates) {
-            if (duetClientPool != null) {
-                availability = availability.merge(duetClientPool.getClientAvailability(forWrite, true));
+            final EVCacheClientPool duetPool = duetClientPool;
+            if (duetPool != null) {
+                availability = availability.merge(duetPool.getClientAvailability(forWrite, true));
+                if (availability == ClientAvailability.NULL_CLIENT) return availability;
             }
             if (forWrite) {
                 for (String cloneApp : cloneWrite.get()) {
+                    // Never initialize a missing clone just to diagnose a failed request.
+                    final EVCacheClientPool clonePool = manager.getExistingEVCacheClientPool(cloneApp);
+                    if (clonePool == null) return ClientAvailability.NULL_CLIENT;
                     // Write selection uses getAllWriteClients on clones, without their alternates.
-                    availability = availability.merge(manager.getEVCacheClientPool(cloneApp)
-                            .getClientAvailability(true, false));
+                    availability = availability.merge(clonePool.getClientAvailability(true, false));
+                    if (availability == ClientAvailability.NULL_CLIENT) return availability;
                 }
             }
         }
