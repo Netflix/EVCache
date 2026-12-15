@@ -263,8 +263,8 @@ public class EVCacheClientPool implements Runnable, EVCacheClientPoolMBean {
         ClientAvailability availability = _poolSize.get() == 0
                 ? ClientAvailability.POOL_DISABLED : ClientAvailability.NO_ACCESSIBLE_ASG;
         if (!eligibleClientsByServerGroup.isEmpty()) {
-            // Preserve nullClient for selection errors/stale iterators, rather than
-            // claiming there were no eligible ASGs. Also handles clients draining at size 0.
+            // Eligible ASGs exist in this snapshot, so the failed selection's cause
+            // is unknown. Keep the generic reason; state may have changed since selection.
             return ClientAvailability.NULL_CLIENT;
         }
         if (includeDuetAndClonePools) {
