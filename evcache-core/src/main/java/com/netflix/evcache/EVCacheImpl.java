@@ -323,6 +323,10 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
         return this.get(key, (Transcoder<T>) _transcoder);
     }
 
+    private void incrementNullClient(boolean forWrite, Call call) {
+        incrementFastFail(_pool.getClientSelectionFailureReason(forWrite), call);
+    }
+
     private void incrementFastFail(String metric, Call call) {
         final String name = metric + call.name();
         Counter counter = counterMap.get(name);
@@ -437,7 +441,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
         final boolean throwExc = doThrowException();
         EVCacheClient client = _pool.getEVCacheClientForRead();
         if (client == null) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.GET);
+            incrementNullClient(false, Call.GET);
             if (throwExc) throw new EVCacheException("Could not find a client to get the data APP " + _appName);
             return null; // Fast failure
         }
@@ -648,7 +652,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
     private <T> EVCacheClient buildEvCacheClient(boolean throwExc, Call callType, CompletableFuture<T> completableFuture) {
         EVCacheClient client = _pool.getEVCacheClientForRead();
         if (client == null) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, callType);
+            incrementNullClient(false, callType);
             if (throwExc) completableFuture.completeExceptionally(new EVCacheException("Could not find a client to get the data APP " + _appName));
             return null;
         }
@@ -830,7 +834,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
         final boolean throwExc = doThrowException();
         EVCacheClient client = _pool.getEVCacheClientForRead();
         if (client == null) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.META_DEBUG);
+            incrementNullClient(false, Call.META_DEBUG);
             if (throwExc) throw new EVCacheException("Could not find a client to get the metadata for APP " + _appName);
             return null; // Fast failure
         }
@@ -934,7 +938,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
         final boolean throwExc = doThrowException();
         EVCacheClient client = _pool.getEVCacheClientForRead();
         if (client == null) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.META_GET);
+            incrementNullClient(false, Call.META_GET);
             if (throwExc) throw new EVCacheException("Could not find a client to get the data APP " + _appName);
             return null; // Fast failure
         }
@@ -1062,7 +1066,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
         final boolean throwExc = doThrowException();
         final EVCacheClient[] clients = _pool.getEVCacheClientForWrite();
         if (clients.length == 0) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.GET);
+            incrementNullClient(true, Call.GET);
             if (throwExc) throw new EVCacheException("Could not find a client to asynchronously get the data");
             return null; // Fast failure
         }
@@ -1146,7 +1150,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
         final boolean throwExc = doThrowException();
         final EVCacheClient client = _pool.getEVCacheClientForRead();
         if (client == null) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.GET);
+            incrementNullClient(false, Call.GET);
             return Single.error(new EVCacheException("Could not find a client to get the data APP " + _appName));
         }
 
@@ -1454,7 +1458,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
         final boolean throwExc = doThrowException();
         final EVCacheClient client = _pool.getEVCacheClientForRead();
         if (client == null) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.GET_AND_TOUCH);
+            incrementNullClient(false, Call.GET_AND_TOUCH);
             return Single.error(new EVCacheException("Could not find a client to get and touch the data for APP " + _appName));
         }
 
@@ -1576,7 +1580,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
         final boolean throwExc = doThrowException();
         EVCacheClient client = _pool.getEVCacheClientForRead();
         if (client == null) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.GET_AND_TOUCH);
+            incrementNullClient(false, Call.GET_AND_TOUCH);
             if (throwExc) throw new EVCacheException("Could not find a client to get and touch the data for App " + _appName);
             return null; // Fast failure
         }
@@ -1703,7 +1707,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
         final boolean throwExc = doThrowException();
         final EVCacheClient[] clients = _pool.getEVCacheClientForWrite();
         if (clients.length == 0) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.TOUCH);
+            incrementNullClient(true, Call.TOUCH);
             if (throwExc) throw new EVCacheException("Could not find a client to set the data");
             return new EVCacheLatchImpl(policy, 0, _appName); // Fast failure
         }
@@ -1786,7 +1790,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
         final boolean throwExc = doThrowException();
         final EVCacheClient client = _pool.getEVCacheClientForRead();
         if (client == null) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.ASYNC_GET);
+            incrementNullClient(false, Call.ASYNC_GET);
             if (throwExc) throw new EVCacheException("Could not find a client to asynchronously get the data");
             return null; // Fast failure
         }
@@ -2019,7 +2023,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
         final boolean throwExc = doThrowException();
         final EVCacheClient client = _pool.getEVCacheClientForRead();
         if (client == null) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.BULK);
+            incrementNullClient(false, Call.BULK);
             if (throwExc) throw new EVCacheException("Could not find a client to get the data in bulk");
             return Collections.<String, T> emptyMap();// Fast failure
         }
@@ -2518,7 +2522,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
 
         final boolean throwExc = doThrowException();
         if (clients.length == 0) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.SET);
+            incrementNullClient(true, Call.SET);
             if (throwExc) throw new EVCacheException("Could not find a client to set the data");
             return new EVCacheLatchImpl(policy, 0, _appName); // Fast failure
         }
@@ -2608,7 +2612,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
         final boolean throwExc = doThrowException();
         final EVCacheClient[] clients = _pool.getEVCacheClientForWrite();
         if (clients.length == 0) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.APPEND);
+            incrementNullClient(true, Call.APPEND);
             if (throwExc) throw new EVCacheException("Could not find a client to set the data");
             return new EVCacheFuture[0]; // Fast failure
         }
@@ -2727,7 +2731,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
         final boolean throwExc = doThrowException();
         final EVCacheClient[] clients = _pool.getEVCacheClientForWrite();
         if (clients.length == 0) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.DELETE);
+            incrementNullClient(true, Call.DELETE);
             if (throwExc) throw new EVCacheException("Could not find a client to delete the keyAPP " + _appName
                     + ", Key " + key);
             return new EVCacheLatchImpl(policy, 0, _appName); // Fast failure
@@ -2798,7 +2802,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
         final boolean throwExc = doThrowException();
         final EVCacheClient[] clients = _pool.getEVCacheClientForWrite();
         if (clients.length == 0) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.INCR);
+            incrementNullClient(true, Call.INCR);
             if (log.isDebugEnabled() && shouldLog()) log.debug("INCR : " + _metricPrefix + ":NULL_CLIENT");
             if (throwExc) throw new EVCacheException("Could not find a client to incr the data");
             return -1;
@@ -2882,7 +2886,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
         final boolean throwExc = doThrowException();
         final EVCacheClient[] clients = _pool.getEVCacheClientForWrite();
         if (clients.length == 0) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.DECR);
+            incrementNullClient(true, Call.DECR);
             if (log.isDebugEnabled() && shouldLog()) log.debug("DECR : " + _metricPrefix + ":NULL_CLIENT");
             if (throwExc) throw new EVCacheException("Could not find a client to decr the data");
             return -1;
@@ -2985,7 +2989,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
         final boolean throwExc = doThrowException();
         final EVCacheClient[] clients = _pool.getEVCacheClientForWrite();
         if (clients.length == 0) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.REPLACE);
+            incrementNullClient(true, Call.REPLACE);
             if (throwExc) throw new EVCacheException("Could not find a client to set the data");
             return new EVCacheLatchImpl(policy, 0, _appName); // Fast failure
         }
@@ -3078,7 +3082,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
         final boolean throwExc = doThrowException();
         final EVCacheClient[] clients = _pool.getEVCacheClientForWrite();
         if (clients.length == 0) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.APPEND_OR_ADD);
+            incrementNullClient(true, Call.APPEND_OR_ADD);
             if (throwExc) throw new EVCacheException("Could not find a client to appendOrAdd the data");
             return new EVCacheLatchImpl(policy, 0, _appName); // Fast failure
         }
@@ -3208,7 +3212,7 @@ public class EVCacheImpl implements EVCache, EVCacheImplMBean {
 
         final boolean throwExc = doThrowException();
         if (clients.length == 0) {
-            incrementFastFail(EVCacheMetricsFactory.NULL_CLIENT, Call.ADD);
+            incrementNullClient(true, Call.ADD);
             if (throwExc) throw new EVCacheException("Could not find a client to Add the data");
             return new EVCacheLatchImpl(policy, 0, _appName); // Fast failure
         }

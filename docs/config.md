@@ -152,3 +152,29 @@ EVCacheNodeLocator.<CACHE\>.<asg\>.hash.on.partial.key | <CACHE\>.<asg\>.hash.on
 EVCacheNodeLocator.<CACHE\>.hash.on.partial.key | <CACHE\>.hash.on.partial.key
 EVCacheNodeLocator.<CACHE\>.<asg\>.hash.delimiter | <CACHE\>.<asg\>.hash.delimiter
 EVCacheNodeLocator.<CACHE\>.hash.delimiter | <CACHE\>.hash.delimiter
+
+## Client selection fast failures
+
+`internal.evc.client.fastfail` reports requests that fail before a client can be
+selected. Its `evc.fail.reason` tag distinguishes:
+
+| Reason | Meaning |
+| --- | --- |
+| `poolDisabled` | All pools considered for this operation have `EVCacheClientPool.poolSize=0`, with no eligible ASGs remaining. |
+| `noAccessibleAsg` | At least one considered pool has a nonzero pool size, but none has an eligible ASG for this operation. |
+| `nullClient` | Client selection failed despite eligible ASGs, or the diagnostic state could not be read. |
+
+Read eligibility excludes write-only ASGs and ASGs removed by connection-health
+filtering. No eligible ASGs can also result from disabled server groups, empty
+discovery, or client initialization failures; `noAccessibleAsg` does not identify
+which of these caused the state. Write eligibility uses the write pools. Duet
+pools are considered for both reads and writes; clone-write pools are considered
+only for writes. Classification is a snapshot after selection fails, so a
+concurrent refresh can change the state between selection and classification.
+
+These reasons change only metric tags. Return values and exception-throwing
+behavior are unchanged. Requests served by a fallback pool do not fast-fail.
+Existing alerts matching only `evc.fail.reason=nullClient` should also include
+`noAccessibleAsg` to detect an enabled pool with no eligible ASGs. Include
+`poolDisabled` only when intentionally disabled pools should also trigger the
+alert. Use `evc.call` to identify the affected operation.

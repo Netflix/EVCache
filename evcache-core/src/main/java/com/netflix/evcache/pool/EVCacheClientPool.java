@@ -222,6 +222,66 @@ public class EVCacheClientPool implements Runnable, EVCacheClientPoolMBean {
         memcachedFallbackReadInstances = new ServerGroupCircularIterator(Collections.<ServerGroup> emptySet());
     }
 
+    private enum ClientAvailability {
+        POOL_DISABLED, NO_ACCESSIBLE_ASG, CLIENTS_PRESENT;
+
+        ClientAvailability merge(ClientAvailability other) {
+            return ordinal() >= other.ordinal() ? this : other;
+        }
+    }
+
+    /**
+     * Classifies a failed client selection using the current pool state. Call only after
+     * selection, including fallback pools, has failed. This is a diagnostic snapshot;
+     * refreshes and property changes can update the state concurrently.
+     *
+     * @param forWrite whether selection used the write pools (including clone writes)
+     * @return the fast-fail reason, retaining nullClient when eligible clients exist
+     */
+    public String getClientSelectionFailureReason(boolean forWrite) {
+        final ClientAvailability availability;
+        try {
+            availability = getClientAvailability(forWrite, true);
+        } catch (RuntimeException e) {
+            // Diagnostics must not change the operation's return/exception behavior.
+            log.debug("Unable to classify failed client selection for " + _appName, e);
+            return EVCacheMetricsFactory.NULL_CLIENT;
+        }
+        switch (availability) {
+            case POOL_DISABLED:
+                return EVCacheMetricsFactory.POOL_DISABLED;
+            case NO_ACCESSIBLE_ASG:
+                return EVCacheMetricsFactory.NO_ACCESSIBLE_ASG;
+            default:
+                return EVCacheMetricsFactory.NULL_CLIENT;
+        }
+    }
+
+    private ClientAvailability getClientAvailability(boolean forWrite, boolean includeAlternates) {
+        final Map<ServerGroup, List<EVCacheClient>> instances = forWrite
+                ? memcachedWriteInstancesByServerGroup : memcachedReadInstancesByServerGroup;
+        ClientAvailability availability = _poolSize.get() == 0
+                ? ClientAvailability.POOL_DISABLED : ClientAvailability.NO_ACCESSIBLE_ASG;
+        if (!instances.isEmpty()) {
+            // Preserve nullClient for selection errors/stale iterators, rather than
+            // claiming there were no eligible ASGs. Also handles clients draining at size 0.
+            availability = ClientAvailability.CLIENTS_PRESENT;
+        }
+        if (includeAlternates) {
+            if (duetClientPool != null) {
+                availability = availability.merge(duetClientPool.getClientAvailability(forWrite, true));
+            }
+            if (forWrite) {
+                for (String cloneApp : cloneWrite.get()) {
+                    // Write selection uses getAllWriteClients on clones, without their alternates.
+                    availability = availability.merge(manager.getEVCacheClientPool(cloneApp)
+                            .getClientAvailability(true, false));
+                }
+            }
+        }
+        return availability;
+    }
+
     private EVCacheClient getEVCacheClientForReadInternal() {
         if (memcachedReadInstancesByServerGroup == null || memcachedReadInstancesByServerGroup.isEmpty()) {
             if (log.isDebugEnabled()) log.debug("memcachedReadInstancesByServerGroup : " + memcachedReadInstancesByServerGroup);
