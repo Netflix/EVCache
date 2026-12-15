@@ -135,9 +135,9 @@ public class ClientSelectionFailureTest {
         EVCacheClient client = mock(EVCacheClient.class);
         clients(pool, true, client);
         assertNull(pool.getEVCacheClientForRead());
-        assertEquals(pool.getClientSelectionFailureReason(false), "noAccessibleAsg");
+        assertEquals(pool.categorizeMissingClientReason(false), "noAccessibleAsg");
         assertEquals(pool.getEVCacheClientForWrite(), new EVCacheClient[] {client});
-        assertEquals(pool.getClientSelectionFailureReason(true), "nullClient");
+        assertEquals(pool.categorizeMissingClientReason(true), "nullClient");
     }
 
     @Test
@@ -155,10 +155,10 @@ public class ClientSelectionFailureTest {
         EVCacheClientPool primary = pool(0);
         EVCacheClientPool duet = pool(1);
         field(primary, "duetClientPool", duet);
-        assertEquals(primary.getClientSelectionFailureReason(false), "noAccessibleAsg");
+        assertEquals(primary.categorizeMissingClientReason(false), "noAccessibleAsg");
         EVCacheClient client = mock(EVCacheClient.class);
         clients(duet, false, client);
-        assertEquals(primary.getClientSelectionFailureReason(false), "nullClient");
+        assertEquals(primary.categorizeMissingClientReason(false), "nullClient");
         when(client.getServerGroup()).thenReturn(new ServerGroup("GLOBAL", "test-asg"));
         field(duet, "memcachedFallbackReadInstances", new com.netflix.evcache.util.ServerGroupCircularIterator(
                 Collections.singleton(new ServerGroup("GLOBAL", "test-asg"))));
@@ -169,8 +169,8 @@ public class ClientSelectionFailureTest {
     public void allDisabledDuetsUsePoolDisabled() throws Exception {
         EVCacheClientPool primary = pool(0);
         field(primary, "duetClientPool", pool(0));
-        assertEquals(primary.getClientSelectionFailureReason(false), "poolDisabled");
-        assertEquals(primary.getClientSelectionFailureReason(true), "poolDisabled");
+        assertEquals(primary.categorizeMissingClientReason(false), "poolDisabled");
+        assertEquals(primary.categorizeMissingClientReason(true), "poolDisabled");
     }
 
     @Test
@@ -181,10 +181,10 @@ public class ClientSelectionFailureTest {
         Property<Set<String>> cloneWrites = mock(Property.class);
         when(cloneWrites.get()).thenReturn(Collections.singleton(clone.getAppName()));
         field(primary, "cloneWrite", cloneWrites);
-        assertEquals(primary.getClientSelectionFailureReason(false), "poolDisabled");
-        assertEquals(primary.getClientSelectionFailureReason(true), "noAccessibleAsg");
+        assertEquals(primary.categorizeMissingClientReason(false), "poolDisabled");
+        assertEquals(primary.categorizeMissingClientReason(true), "noAccessibleAsg");
         clients(clone, true, mock(EVCacheClient.class));
-        assertEquals(primary.getClientSelectionFailureReason(true), "nullClient");
+        assertEquals(primary.categorizeMissingClientReason(true), "nullClient");
     }
 
     @Test
@@ -194,7 +194,7 @@ public class ClientSelectionFailureTest {
         Property<Set<String>> cloneWrites = mock(Property.class);
         when(cloneWrites.get()).thenReturn(Collections.singleton("MISSING_CLONE"));
         field(primary, "cloneWrite", cloneWrites);
-        assertEquals(primary.getClientSelectionFailureReason(true), "nullClient");
+        assertEquals(primary.categorizeMissingClientReason(true), "nullClient");
         verify(manager).getExistingEVCacheClientPool("MISSING_CLONE");
         verify(manager, never()).getEVCacheClientPool("MISSING_CLONE");
     }
@@ -206,7 +206,7 @@ public class ClientSelectionFailureTest {
         clients(primary, true, mock(EVCacheClient.class));
         Property<Set<String>> cloneWrites = mock(Property.class);
         field(primary, "cloneWrite", cloneWrites);
-        assertEquals(primary.getClientSelectionFailureReason(true), "nullClient");
+        assertEquals(primary.categorizeMissingClientReason(true), "nullClient");
         verify(cloneWrites, never()).get();
     }
 
@@ -230,7 +230,7 @@ public class ClientSelectionFailureTest {
         Property<Set<String>> cloneWrites = mock(Property.class);
         when(cloneWrites.get()).thenThrow(new IllegalStateException("configuration unavailable"));
         field(pool, "cloneWrite", cloneWrites);
-        assertEquals(pool.getClientSelectionFailureReason(true), "nullClient");
+        assertEquals(pool.categorizeMissingClientReason(true), "nullClient");
     }
 
     @Test

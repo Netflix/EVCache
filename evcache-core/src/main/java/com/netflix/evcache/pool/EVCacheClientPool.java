@@ -235,13 +235,13 @@ public class EVCacheClientPool implements Runnable, EVCacheClientPoolMBean {
      * selection, including fallback pools, has failed. This is a diagnostic snapshot;
      * refreshes and property changes can update the state concurrently.
      *
-     * @param forWrite whether selection used the write pools (including clone writes)
+     * @param usesWriteClientSelection whether selection used the write pools (including clone writes)
      * @return the fast-fail reason, retaining nullClient when eligible clients exist
      */
-    public String getClientSelectionFailureReason(boolean forWrite) {
+    public String categorizeMissingClientReason(boolean usesWriteClientSelection) {
         final ClientAvailability availability;
         try {
-            availability = getClientAvailability(forWrite, true);
+            availability = assessClientAvailability(usesWriteClientSelection, true);
         } catch (RuntimeException e) {
             // Diagnostics must not change the operation's return/exception behavior.
             log.debug("Unable to classify failed client selection for " + _appName, e);
@@ -257,29 +257,29 @@ public class EVCacheClientPool implements Runnable, EVCacheClientPoolMBean {
         }
     }
 
-    private ClientAvailability getClientAvailability(boolean forWrite, boolean includeAlternates) {
-        final Map<ServerGroup, List<EVCacheClient>> instances = forWrite
+    private ClientAvailability assessClientAvailability(boolean usesWriteClientSelection, boolean includeDuetAndClonePools) {
+        final Map<ServerGroup, List<EVCacheClient>> eligibleClientsByServerGroup = usesWriteClientSelection
                 ? memcachedWriteInstancesByServerGroup : memcachedReadInstancesByServerGroup;
         ClientAvailability availability = _poolSize.get() == 0
                 ? ClientAvailability.POOL_DISABLED : ClientAvailability.NO_ACCESSIBLE_ASG;
-        if (!instances.isEmpty()) {
+        if (!eligibleClientsByServerGroup.isEmpty()) {
             // Preserve nullClient for selection errors/stale iterators, rather than
             // claiming there were no eligible ASGs. Also handles clients draining at size 0.
             return ClientAvailability.NULL_CLIENT;
         }
-        if (includeAlternates) {
+        if (includeDuetAndClonePools) {
             final EVCacheClientPool duetPool = duetClientPool;
             if (duetPool != null) {
-                availability = availability.merge(duetPool.getClientAvailability(forWrite, true));
+                availability = availability.merge(duetPool.assessClientAvailability(usesWriteClientSelection, true));
                 if (availability == ClientAvailability.NULL_CLIENT) return availability;
             }
-            if (forWrite) {
+            if (usesWriteClientSelection) {
                 for (String cloneApp : cloneWrite.get()) {
                     // Never initialize a missing clone just to diagnose a failed request.
                     final EVCacheClientPool clonePool = manager.getExistingEVCacheClientPool(cloneApp);
                     if (clonePool == null) return ClientAvailability.NULL_CLIENT;
                     // Write selection uses getAllWriteClients on clones, without their alternates.
-                    availability = availability.merge(clonePool.getClientAvailability(true, false));
+                    availability = availability.merge(clonePool.assessClientAvailability(true, false));
                     if (availability == ClientAvailability.NULL_CLIENT) return availability;
                 }
             }
