@@ -214,6 +214,11 @@ public class EVCacheClientPoolManager {
         return poolMap.get(app);
     }
 
+    // Diagnostic lookup: never initialize a pool or schedule connection/discovery work.
+    EVCacheClientPool getExistingEVCacheClientPool(String app) {
+        return poolMap.get(getAppName(app));
+    }
+
     public Map<String, EVCacheClientPool> getAllEVCacheClientPool() {
         return new HashMap<String, EVCacheClientPool>(poolMap);
     }
