@@ -3,14 +3,24 @@
   <test name="UnitTests">
     <classes>
       <class name="com.netflix.evcache.pool.NodeLocatorLookupTest" />
+      <class name="com.netflix.evcache.EVCacheInternalImplTest" />
+      <class name="com.netflix.evcache.util.SkippedKeyRetryTest" />
+      <class name="com.netflix.evcache.pool.EVCacheClientBulkValidationTest" />
       <class name="com.netflix.evcache.pool.EVCacheValueSerdeTest" />
       <class name="com.netflix.evcache.config.EVCacheTranscoderPropertiesTest" />
+      <class name="net.spy.memcached.EVCacheMemcachedClientMutateTest" />
+      <class name="net.spy.memcached.EVCacheMemcachedClientBulkValidatorTest" />
       <class name="com.netflix.evcache.pool.EVCacheLoopProbeTest" />
     </classes>
   </test>
   <test name="MockTests">
     <classes>
       <class name="com.netflix.evcache.test.MockEVCacheTest" />
+    </classes>
+  </test>
+  <test name="TranscoderTests">
+    <classes>
+      <class name="com.netflix.evcache.EVCacheSerializingTranscoderTest" />
     </classes>
   </test>
   <!-- Uncomment this if EVCacheServer based Tests need to be run. Needs Eureka and EVCache clusters
