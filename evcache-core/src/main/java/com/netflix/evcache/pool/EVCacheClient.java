@@ -21,6 +21,7 @@ import com.netflix.evcache.util.KeyHasher.HashingAlgorithm;
 import com.netflix.spectator.api.BasicTag;
 import com.netflix.spectator.api.Counter;
 import com.netflix.spectator.api.Tag;
+import com.netflix.spectator.api.patterns.PolledMeter;
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -146,6 +147,12 @@ public class EVCacheClient {
         this.ignoreInactiveNodes = EVCacheConfig.getInstance().getPropertyRepository().get(appName + ".ignore.inactive.nodes", Boolean.class).orElse(true);
 
         this.evcacheMemcachedClient = new EVCacheMemcachedClient(connectionFactory, memcachedNodesInZone, readTimeout, this);
+        final EVCacheLoopProbe loopProbe = this.evcacheMemcachedClient.getLoopProbe();
+        if (loopProbe != null) {
+            PolledMeter.using(EVCacheMetricsFactory.getInstance().getRegistry())
+                    .withId(EVCacheMetricsFactory.getInstance().getId(EVCacheMetricsFactory.INTERNAL_LOOP_CPU_WALL_TIME_RATIO, this.tags))
+                    .monitorValue(loopProbe, EVCacheLoopProbe::sampleCpuWallTimeRatio);
+        }
         this.evcacheMemcachedClient.addObserver(connectionObserver);
 
         this.decodingTranscoder = new EVCacheSerializingTranscoder(Integer.MAX_VALUE);
