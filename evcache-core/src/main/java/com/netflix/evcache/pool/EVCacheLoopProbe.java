@@ -30,11 +30,10 @@ public final class EVCacheLoopProbe {
 
     private final AtomicReference<long[]> snapshot = new AtomicReference<long[]>(new long[] { 0L, 0L });
     private final boolean cpuTimeAvailable;
+    private volatile boolean closed;
 
     // Loop-thread-private throttle state.
     private long nextPublishNs;
-    private boolean tickFailureLogged;
-    private boolean negativeCpuTimeLogged;
 
     // PolledMeter-reader-private state.
     private long prevCpuNs;
@@ -50,39 +49,41 @@ public final class EVCacheLoopProbe {
     }
 
     /**
+     * Mark this probe closed so future polls report NaN until the probe is garbage-collected.
+     */
+    public void close() {
+        closed = true;
+    }
+
+    /**
      * Publish the current thread's CPU time and wall time at most every second.
      *
      * <p>This method is intentionally no-throw: it is called from the EVCache IO
      * loop in a finally block and must never terminate the loop.</p>
      */
     public void tick() {
+        if (!cpuTimeAvailable || closed) return;
         try {
             tickInternal();
         } catch (Throwable t) {
-            if (!tickFailureLogged) {
-                tickFailureLogged = true;
-                try {
-                    log.warn("EVCache loop cpuWallTimeRatio probe failed; suppressing future probe errors", t);
-                } catch (Throwable ignored) {
-                    // Keep the event loop alive even if logging fails.
-                }
+            closed = true;
+            try {
+                log.warn("EVCache loop cpuWallTimeRatio probe failed; disabling probe", t);
+            } catch (Throwable ignored) {
+                // Keep the event loop alive even if logging fails.
             }
         }
     }
 
     private void tickInternal() {
-        if (!cpuTimeAvailable) return;
-
         final long now = System.nanoTime();
         if (nextPublishNs != 0L && now - nextPublishNs < 0L) return;
         nextPublishNs = now + PUBLISH_INTERVAL_NS;
 
         final long cpuNs = THREAD_MX_BEAN.getCurrentThreadCpuTime();
         if (cpuNs < 0L) {
-            if (!negativeCpuTimeLogged) {
-                negativeCpuTimeLogged = true;
-                log.warn("Thread CPU time returned a negative value; skipping EVCache loop cpuWallTimeRatio publish");
-            }
+            closed = true;
+            log.warn("Thread CPU time returned a negative value; disabling EVCache loop cpuWallTimeRatio probe");
             return;
         }
 
@@ -93,7 +94,7 @@ public final class EVCacheLoopProbe {
      * Return loop-thread cpu-time / wall-time ratio over the interval since the previous poll.
      */
     public double sampleCpuWallTimeRatio() {
-        if (!cpuTimeAvailable) return Double.NaN;
+        if (!cpuTimeAvailable || closed) return Double.NaN;
 
         final long[] s = snapshot.get();
         final long cpuNs = s[0];

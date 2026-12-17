@@ -126,7 +126,9 @@ public class EVCacheMemcachedClient extends MemcachedClient {
     }
 
     public EVCacheLoopProbe getLoopProbe() {
-        return ((EVCacheConnection) this.mconn).getProbe();
+        return (this.mconn instanceof EVCacheConnection)
+                ? ((EVCacheConnection) this.mconn).getProbe()
+                : null;
     }
 
     public MemcachedNode getEVCacheNode(String key) {

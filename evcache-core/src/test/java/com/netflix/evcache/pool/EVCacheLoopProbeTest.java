@@ -77,6 +77,40 @@ public class EVCacheLoopProbeTest {
         }
     }
 
+    @Test
+    public void closingReplacedProbeDoesNotAffectActiveMeter() throws Exception {
+        assumeThreadCpuTimeAvailable();
+        Registry registry = new DefaultRegistry();
+        Id id = registry.createId(EVCacheMetricsFactory.INTERNAL_LOOP_CPU_WALL_TIME_RATIO, "evc.connection.id", "0", "ipc.server.asg", "test");
+        EVCacheLoopProbe oldProbe = new EVCacheLoopProbe();
+        EVCacheLoopProbe newProbe = new EVCacheLoopProbe();
+
+        try {
+            PolledMeter.using(registry)
+                    .withId(id)
+                    .monitorValue(oldProbe, EVCacheLoopProbe::sampleCpuWallTimeRatio);
+            PolledMeter.using(registry)
+                    .withId(id)
+                    .monitorValue(newProbe, EVCacheLoopProbe::sampleCpuWallTimeRatio);
+
+            oldProbe.close();
+            assertTrue(Double.isNaN(oldProbe.sampleCpuWallTimeRatio()));
+
+            newProbe.tick();
+            PolledMeter.update(registry);
+            Gauge gauge = registry.gauge(id);
+            double value = pollPositiveRatio(registry, newProbe, gauge);
+            assertTrue(value > 0.0, "expected replacement probe to report positive ratio, got " + value);
+            assertTrue(value <= 1.05, "expected ratio to be clamped, got " + value);
+
+            newProbe.close();
+            PolledMeter.update(registry);
+            assertTrue(Double.isNaN(gauge.value()), "expected NaN after all probes are closed");
+        } finally {
+            PolledMeter.remove(registry, id);
+        }
+    }
+
     private static double samplePositiveRatio(EVCacheLoopProbe probe) throws Exception {
         double ratio = 0.0;
         for (int i = 0; i < 10 && ratio <= 0.0; i++) {

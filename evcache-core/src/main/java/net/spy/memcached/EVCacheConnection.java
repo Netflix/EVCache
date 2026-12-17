@@ -56,6 +56,9 @@ public class EVCacheConnection extends MemcachedConnection {
                 }
             }
         } finally {
+            if (probe != null) {
+                probe.close();
+            }
             if(running) {
                 running = false;
                 if(log.isWarnEnabled()) log.warn("Forceful shutdown by interrupting the thread.", new Exception());
